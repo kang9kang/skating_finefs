@@ -1,0 +1,13 @@
+[project]
+name = "skating"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "gpustat>=1.1.1",
+    "numpy>=2.4.2",
+    "swanlab>=0.7.8",
+    "toml>=0.10.2",
+    "torch>=2.10.0",
+]
