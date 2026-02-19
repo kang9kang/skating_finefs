@@ -1,0 +1,35 @@
+# InfoGCN 模型训练配置文件 (用于识别跳跃类型)
+
+[paths]
+data_root = "./data"
+save_dir = "./checkpoints_infogcn"
+
+[swanlab]
+project_name = "Skating-Action-Recognition"
+experiment_name = "InfoGCN-Jump-Type-Classification"
+
+[model]
+num_nodes = 17
+num_features = 3
+num_classes = 6
+num_infogcn_blocks = 6 # InfoGCN 块的数量
+
+[data]
+max_seq_len = 150
+dataset_type = "type" # 指定使用 SkatingDataset
+
+[data.augmentation]
+enabled = true
+rot_range = 15
+jitter_strength = 0.01
+
+[training]
+epochs = 500
+batch_size = 16
+learning_rate = 0.001
+validation_split = 0.2
+
+[loss]
+type = "CrossEntropyLoss"
+alpha = 0.25
+gamma = 2.0

@@ -1,0 +1,35 @@
+# InfoGCN 模型训练配置文件 (用于识别跳跃周数)
+
+[paths]
+data_root = "./data"
+save_dir = "./checkpoints_infogcn_reps"
+
+[swanlab]
+project_name = "Skating-Action-Recognition"
+experiment_name = "InfoGCN-Jump-Reps-Classification"
+
+[model]
+num_nodes = 17
+num_features = 3
+num_classes = 4      # 周数分类 (1-4周) 对应 4 个类别
+num_infogcn_blocks = 6 # InfoGCN 块的数量
+
+[data]
+max_seq_len = 150
+dataset_type = "reps" # 指定使用 SkatingRepsDataset
+
+[data.augmentation]
+enabled = true
+rot_range = 15
+jitter_strength = 0.01
+
+[training]
+epochs = 500
+batch_size = 32
+learning_rate = 0.0001
+validation_split = 0.2
+
+[loss]
+type = "FocalLoss"
+alpha = 0.25
+gamma = 2.0

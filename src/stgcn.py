@@ -134,6 +134,40 @@ class STGCN(nn.Module):
         return out
 
 
+class STGCN_for_Regression(STGCN):
+    """
+    适用于骨架序列数据分数回归任务的时空图卷积网络。
+    继承自 STGCN，但修改了输出头以进行回归。
+    """
+    def __init__(self, num_nodes, num_features, num_timesteps_input, num_blocks=2):
+        """
+        :param num_classes: 在这里被忽略，因为回归任务的输出维度固定为1。
+        """
+        # 调用父类的 __init__ 方法，但将 num_classes 硬编码为 1
+        super().__init__(
+            num_nodes=num_nodes,
+            num_features=num_features,
+            num_timesteps_input=num_timesteps_input,
+            num_classes=1,  # 回归任务的输出维度是 1
+            num_blocks=num_blocks
+        )
+        # 父类的 __init__ 已经正确计算了 final_time_steps 和全连接层的输入维度
+        # 我们只需要用正确的输出维度 (1) 覆盖 self.fully 即可。
+        
+        # 重新计算 final_time_steps 和 in_features，以确保逻辑清晰
+        time_reduction = num_blocks * 4 + 2
+        final_time_steps = num_timesteps_input - time_reduction
+        if final_time_steps <= 0:
+            raise ValueError(f"输入时间步长 {num_timesteps_input} 太短。")
+            
+        in_features = final_time_steps * num_nodes * 64
+        self.fully = nn.Linear(in_features, 1) # 输出维度为 1
+
+    def forward(self, A_hat, X):
+        # forward 方法与父类完全相同，可以直接调用
+        return super().forward(A_hat, X)
+
+
 def get_normalized_adj(A):
     """
     返回度归一化的邻接矩阵。
@@ -205,4 +239,35 @@ if __name__ == '__main__':
     # 检查输出形状是否符合预期
     assert output.shape == (batch_size, num_classes)
     print("\n测试通过：输出形状符合预期！")
+
+
+    print("\n\n" + "="*30)
+    print("  回归模型 (STGCN_for_Regression) 测试")
+    print("="*30)
+
+    # --- 实例化回归模型 ---
+    print(f"正在创建具有 {num_stgcn_blocks} 个 STGCNBlock 的回归模型...")
+    regression_model = STGCN_for_Regression(
+        num_nodes=num_nodes,
+        num_features=num_features,
+        num_timesteps_input=num_timesteps_input,
+        num_blocks=num_stgcn_blocks
+    )
+    print("--- 回归模型结构 ---")
+    print(regression_model)
+    print("-" * 20)
+    
+    # --- 执行前向传播测试 ---
+    # 使用与之前相同的模拟输入数据 A_hat 和 X
+    reg_output = regression_model(A_hat, X)
+    print("\n--- 回归模型前向传播测试 ---")
+    print("模型成功执行前向传播。")
+    print(f"输入张量 X shape: {X.shape}")
+    print(f"输出张量 output shape: {reg_output.shape}")
+    print(f"预期的输出形状:      ({batch_size}, 1)")
+    print("-" * 21)
+
+    # 检查输出形状是否符合预期
+    assert reg_output.shape == (batch_size, 1)
+    print("\n测试通过：回归模型输出形状符合预期！")
 

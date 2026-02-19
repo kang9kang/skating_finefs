@@ -11,7 +11,7 @@ experiment_name = "ViT-Jump-Classification"
 [model]
 # ViT 特定参数
 dim = 128
-depth = 2
+depth = 6
 heads = 8
 mlp_dim = 256
 dropout = 0.1
@@ -24,14 +24,19 @@ num_classes = 6
 [data]
 max_seq_len = 150
 
+[data.augmentation]
+enabled = true         # 是否启用数据增强
+rot_range = 180         # 围绕Y轴的最大旋转角度 (±15度)
+jitter_strength = 0.01 # 抖动强度 (噪声的标准差)
+
 [training]
-epochs = 500
-batch_size = 1
+epochs = 5000
+batch_size = 32
 learning_rate = 0.001
 validation_split = 0.2
 
 [loss]
-type = "CrossEntropyLoss" # 或 "FocalLoss"
+type = "FocalLoss" # 或 "FocalLoss"
 # 如果使用 FocalLoss，取消下面的注释
-# alpha = 0.25
-# gamma = 2.0
+alpha = 0.25
+gamma = 2.0

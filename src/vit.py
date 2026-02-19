@@ -151,6 +151,42 @@ class ViT(nn.Module):
         # 取出 CLS Token 的输出并通过分类头
         return self.mlp_head(x[:, 0])
 
+
+class ViT_for_Regression(ViT):
+    """
+    适用于骨架序列数据分数回归任务的 Vision Transformer 模型。
+    继承自 ViT，但修改了输出头以进行回归。
+    """
+    def __init__(self, *, num_nodes, num_features, num_timesteps, dim, depth, heads, mlp_dim, dim_head=64, dropout=0., emb_dropout=0.):
+        """
+        :param num_classes: 在这里被忽略，因为回归任务的输出维度固定为1。
+        """
+        # 调用父类的 __init__ 方法，但将 num_classes 硬编码为 1
+        super().__init__(
+            num_nodes=num_nodes,
+            num_features=num_features,
+            num_timesteps=num_timesteps,
+            num_classes=1,  # 回归任务的输出维度是 1
+            dim=dim,
+            depth=depth,
+            heads=heads,
+            mlp_dim=mlp_dim,
+            dim_head=dim_head,
+            dropout=dropout,
+            emb_dropout=emb_dropout
+        )
+        
+        # 重新定义 mlp_head 以确保它不包含任何可能不适用于回归的激活函数
+        self.mlp_head = nn.Sequential(
+            nn.LayerNorm(dim),
+            nn.Linear(dim, 1)
+        )
+
+    def forward(self, x):
+        # forward 方法与父类完全相同，可以直接调用
+        return super().forward(x)
+
+
 if __name__ == '__main__':
     # --- 1. 定义模型和数据参数 ---
     batch_size = 32
@@ -195,3 +231,34 @@ if __name__ == '__main__':
     # 检查输出形状是否符合预期
     assert output.shape == (batch_size, num_classes)
     print("\n测试通过：输出形状符合预期！")
+
+    print("\n\n" + "="*30)
+    print("  回归模型 (ViT_for_Regression) 测试")
+    print("="*30)
+
+    # --- 实例化回归模型 ---
+    regression_model = ViT_for_Regression(
+        num_nodes=num_nodes,
+        num_features=num_features,
+        num_timesteps=num_timesteps_input,
+        dim=128,
+        depth=6,
+        heads=8,
+        mlp_dim=256,
+        dropout=0.1,
+        emb_dropout=0.1
+    )
+    
+    # --- 执行前向传播测试 ---
+    # 使用与之前相同的模拟输入数据 X
+    reg_output = regression_model(X)
+    print("\n--- 回归模型前向传播测试 ---")
+    print("模型成功执行前向传播。")
+    print(f"输入张量 X shape: {X.shape}")
+    print(f"输出张量 output shape: {reg_output.shape}")
+    print(f"预期的输出形状:      ({batch_size}, 1)")
+    print("-" * 21)
+
+    # 检查输出形状是否符合预期
+    assert reg_output.shape == (batch_size, 1)
+    print("\n测试通过：回归模型输出形状符合预期！")

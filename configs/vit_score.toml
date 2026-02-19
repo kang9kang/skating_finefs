@@ -1,0 +1,40 @@
+# ViT 模型分数回归任务配置文件
+
+[paths]
+data_root = "./data"
+save_dir = "./checkpoints_vit_score"
+
+[swanlab]
+project_name = "Skating-Action-Recognition"
+experiment_name = "ViT-Jump-Score-Regression"
+
+[model]
+# ViT 特定参数
+dim = 128
+depth = 2
+heads = 8
+mlp_dim = 256
+dropout = 0.1
+emb_dropout = 0.1
+# 通用模型参数
+num_nodes = 17
+num_features = 3
+# num_classes 在回归模型中被忽略
+
+[data]
+max_seq_len = 150
+dataset_type = "score" # <--- 指定使用 SkatingScoreDataset
+
+[data.augmentation]
+enabled = true
+rot_range = 15
+jitter_strength = 0.01
+
+[training]
+epochs = 5000
+batch_size = 32
+learning_rate = 0.001 # 回归任务可能需要更小的学习率
+validation_split = 0.2
+
+[loss]
+type = "MSELoss" # <--- 回归任务使用均方误差损失

@@ -1,0 +1,33 @@
+# InfoGCN 模型分数回归任务配置文件
+
+[paths]
+data_root = "./data"
+save_dir = "./checkpoints_infogcn_score"
+
+[swanlab]
+project_name = "Skating-Action-Recognition"
+experiment_name = "InfoGCN-Jump-Score-Regression"
+
+[model]
+num_nodes = 17
+num_features = 3
+num_infogcn_blocks = 6 # InfoGCN 块的数量
+# num_classes 在回归模型中被忽略
+
+[data]
+max_seq_len = 150
+dataset_type = "score" # 指定使用 SkatingScoreDataset
+
+[data.augmentation]
+enabled = true
+rot_range = 15
+jitter_strength = 0.01
+
+[training]
+epochs = 500
+batch_size = 32
+learning_rate = 0.001
+validation_split = 0.2
+
+[loss]
+type = "MSELoss" # 回归任务使用均方误差损失

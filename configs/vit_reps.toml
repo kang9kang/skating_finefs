@@ -1,0 +1,42 @@
+# ViT 模型训练配置文件 (用于识别跳跃周数)
+
+[paths]
+data_root = "./data"
+save_dir = "./checkpoints_vit_reps"
+
+[swanlab]
+project_name = "Skating-Action-Recognition"
+experiment_name = "ViT-Jump-Reps-Classification" # 建议修改实验名称以作区分
+
+[model]
+# ViT 特定参数
+dim = 128
+depth = 2
+heads = 8
+mlp_dim = 256
+dropout = 0.1
+emb_dropout = 0.1
+# 通用模型参数
+num_nodes = 17
+num_features = 3
+num_classes = 4  # <--- 修正: 周数分类 (1-4周) 对应 4 个类别
+
+[data]
+max_seq_len = 150
+dataset_type = "reps" # <--- 新增: 指定使用 SkatingRepsDataset
+
+[data.augmentation]
+enabled = true
+rot_range = 15
+jitter_strength = 0.01
+
+[training]
+epochs = 5000
+batch_size = 32
+learning_rate = 0.001
+validation_split = 0.2
+
+[loss]
+type = "CrossEntropyLoss"
+alpha = 0.25
+gamma = 2.0

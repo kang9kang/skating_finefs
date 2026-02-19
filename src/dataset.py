@@ -3,18 +3,22 @@ import json
 import re
 import numpy as np
 from torch.utils.data import Dataset
+import random
 
 class SkatingDataset(Dataset):
     """
     用于加载花样滑冰骨架和标注数据的数据集类。
     每个技术动作（element）作为一个独立的样本。
     """
-    def __init__(self, data_root, max_seq_len=150, fps=25):
+    def __init__(self, data_root, max_seq_len=150, fps=25, augmentation_config=None):
         self.data_root = data_root
         self.skeleton_dir = os.path.join(data_root, 'skeleton')
         self.annotation_dir = os.path.join(data_root, 'annotation_pured')
         self.fps = fps
         self.max_seq_len = max_seq_len
+        
+        # 数据增强配置
+        self.aug_cfg = augmentation_config if augmentation_config else {}
         
         # 动作名称到标签的映射
         self.element_to_label_map = self._create_label_map()
@@ -115,6 +119,20 @@ class SkatingDataset(Dataset):
         # 根据计算出的帧范围切片骨架数据
         element_skeleton = full_skeleton[start_frame:end_frame]
 
+        # --- 数据增强 (仅在启用时应用) ---
+        if self.aug_cfg.get('enabled', False):
+            # 随机旋转
+            rot_range = self.aug_cfg.get('rot_range', 0)
+            if rot_range > 0:
+                angle = random.uniform(-rot_range, rot_range)
+                element_skeleton = self._rotate(element_skeleton, angle)
+            
+            # 随机抖动
+            jitter_strength = self.aug_cfg.get('jitter_strength', 0)
+            if jitter_strength > 0:
+                noise = np.random.normal(0, jitter_strength, element_skeleton.shape)
+                element_skeleton += noise
+
         # --- Padding 和 Truncating ---
         seq_len = element_skeleton.shape[0]
         if seq_len < self.max_seq_len:
@@ -131,6 +149,88 @@ class SkatingDataset(Dataset):
         element_skeleton = np.swapaxes(element_skeleton, 0, 1)
 
         return element_skeleton, label
+
+    def _rotate(self, skeleton, angle_degrees):
+        """围绕 Y 轴旋转骨架。"""
+        angle_rad = np.radians(angle_degrees)
+        c, s = np.cos(angle_rad), np.sin(angle_rad)
+        # 旋转矩阵 (只旋转 X 和 Z 坐标)
+        rotation_matrix = np.array([[c, 0, s],
+                                    [0, 1, 0],
+                                    [-s, 0, c]])
+        # skeleton shape: (T, N, 3)
+        # rotation_matrix shape: (3, 3)
+        # 我们需要对每个时间步的每个节点应用旋转
+        # (T, N, 3) @ (3, 3).T -> (T, N, 3)
+        return skeleton @ rotation_matrix.T
+
+
+class SkatingRepsDataset(SkatingDataset):
+    """
+    用于加载花样滑冰骨架和标注数据的数据集类。
+    标签是跳跃的周数减1 (例如 1A -> 0, 2S -> 1, 3Lz -> 2, 4T -> 3)。
+    继承自 SkatingDataset 以重用大部分逻辑。
+    """
+    def _create_label_map(self):
+        """
+        对于这个数据集，我们不需要一个 map。
+        标签是直接从跳跃名称中计算得出的。
+        """
+        # 返回一个从周数到标签的映射，方便理解
+        # 1周 -> 0, 2周 -> 1, 3周 -> 2, 4周 -> 3
+        return {1: 0, 2: 1, 3: 2, 4: 3}
+
+    def _get_element_label(self, element_name):
+        """
+        从 '3A', '4T' 等名称中提取周数并返回标签。
+        标签 = 周数 - 1。
+        """
+        # 正则表达式查找跳跃类型前面的第一个数字
+        match = re.search(r'^(\d)', element_name)
+        if match:
+            reps = int(match.group(1))
+            if 1 <= reps <= 4:
+                return reps - 1 # 标签 = 周数 - 1
+        return None # 如果未找到或周数无效，则忽略此样本
+
+
+class SkatingScoreDataset(SkatingDataset):
+    """
+    用于加载花样滑冰骨架和标注数据的数据集类。
+    标签是技术动作的 'score_of_pannel'，用于回归任务。
+    继承自 SkatingDataset 以重用大部分逻辑。
+    """
+    def _create_label_map(self):
+        """对于回归任务，我们不需要标签映射。"""
+        return None
+
+    def _prepare_samples(self):
+        """
+        重写 _prepare_samples 以直接提取 'score_of_pannel'。
+        """
+        skeleton_files = {os.path.splitext(f)[0] for f in os.listdir(self.skeleton_dir) if f.endswith('.npz')}
+        annotation_files = {os.path.splitext(f)[0] for f in os.listdir(self.annotation_dir) if f.endswith('.json')}
+
+        common_filenames = sorted(list(skeleton_files.intersection(annotation_files)), key=int)
+
+        for filename in common_filenames:
+            annotation_path = os.path.join(self.annotation_dir, filename + '.json')
+            skeleton_path = os.path.join(self.skeleton_dir, filename + '.npz')
+
+            with open(annotation_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            
+            executed_elements = data.get("executed_element", {})
+            for element_details in executed_elements.values():
+                time_str = element_details.get("time")
+                score = element_details.get("score_of_pannel")
+                
+                # 确保时间和分数都存在
+                if time_str is not None and score is not None:
+                    # 样本格式: (骨架文件路径, 时间字符串, 分数)
+                    # 分数是 float 类型
+                    self.samples.append((skeleton_path, time_str, float(score)))
+
 
 if __name__ == '__main__':
     data_root_path = './data'

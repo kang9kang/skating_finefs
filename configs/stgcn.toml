@@ -12,18 +12,18 @@ experiment_name = "STGCN-Jump-Classification-from-config"
 num_nodes = 17
 num_features = 3
 num_classes = 6
-num_stgcn_blocks = 6
+num_stgcn_blocks = 16
 
 [data]
 max_seq_len = 150
 
 [training]
 epochs = 50
-batch_size = 32
+batch_size = 16
 learning_rate = 0.001
 validation_split = 0.2
 
 [loss]
-type = "FocalLoss"
+type = "CrossEntropyLoss" # 或 "FocalLoss"
 alpha = 0.25
 gamma = 2.0

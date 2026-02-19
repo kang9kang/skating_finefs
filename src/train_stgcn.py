@@ -1,9 +1,10 @@
 import os
 import torch
 import torch.nn as nn
-import torch.nn.functional as F # <--- 导入 functional
+import torch.nn.functional as F
 import torch.optim as optim
-from torch.utils.data import DataLoader, random_split
+from torch.utils.data import DataLoader, Subset
+from sklearn.model_selection import train_test_split
 import numpy as np
 import swanlab
 import toml
@@ -12,7 +13,7 @@ from datetime import datetime
 import shutil
 
 # 从您的项目中导入自定义模块
-from dataset import SkatingDataset
+from dataset import SkatingDataset, SkatingRepsDataset  # <--- 导入两个数据集类
 from stgcn import STGCN, get_normalized_adj
 
 # --- Focal Loss 定义 ---
@@ -49,7 +50,8 @@ def main(config_path):
     model_cfg = config['model']
     data_cfg = config['data']
     train_cfg = config['training']
-    loss_cfg = config.get('loss', {}) # 安全地获取 loss 配置
+    loss_cfg = config.get('loss', {})
+    aug_cfg = data_cfg.get('augmentation', {})  # <--- 获取增强配置
 
     # 设备配置
     DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -63,13 +65,46 @@ def main(config_path):
 
     # --- 3. 准备数据 ---
     print("正在加载数据集...")
-    full_dataset = SkatingDataset(data_root=paths_cfg['data_root'], max_seq_len=data_cfg['max_seq_len'])
     
-    # 划分训练集和验证集
-    num_samples = len(full_dataset)
-    val_size = int(num_samples * train_cfg['validation_split'])
-    train_size = num_samples - val_size
-    train_dataset, val_dataset = random_split(full_dataset, [train_size, val_size])
+    # 根据配置动态选择 Dataset 类
+    dataset_type = data_cfg.get("dataset_type", "type")  # 默认为 'type'
+    if dataset_type == "reps":
+        DatasetClass = SkatingRepsDataset
+        print("使用 SkatingRepsDataset (周数分类)")
+    else:
+        DatasetClass = SkatingDataset
+        print("使用 SkatingDataset (跳跃类型分类)")
+
+    # 为训练集创建启用增强的数据集实例
+    train_aug_cfg = aug_cfg if aug_cfg.get('enabled', False) else {}
+    full_dataset_for_train = DatasetClass(
+        data_root=paths_cfg['data_root'], 
+        max_seq_len=data_cfg['max_seq_len'],
+        augmentation_config=train_aug_cfg
+    )
+    print(f"数据增强已为训练集配置: {'启用' if train_aug_cfg else '禁用'}")
+
+    # 为验证集创建禁用增强的数据集实例
+    full_dataset_for_val = DatasetClass(
+        data_root=paths_cfg['data_root'], 
+        max_seq_len=data_cfg['max_seq_len'],
+        augmentation_config={}  # 验证集总是禁用增强
+    )
+    
+    # 使用分层抽样切分数据集
+    labels = [sample[2] for sample in full_dataset_for_train.samples]
+    indices = np.arange(len(labels))
+
+    train_indices, val_indices = train_test_split(
+        indices,
+        test_size=train_cfg['validation_split'],
+        random_state=42,
+        stratify=labels
+    )
+
+    # 根据索引创建 Subset
+    train_dataset = Subset(full_dataset_for_train, train_indices)
+    val_dataset = Subset(full_dataset_for_val, val_indices)
 
     train_loader = DataLoader(train_dataset, batch_size=train_cfg['batch_size'], shuffle=True, num_workers=4)
     val_loader = DataLoader(val_dataset, batch_size=train_cfg['batch_size'], shuffle=False, num_workers=4)
@@ -192,8 +227,9 @@ def main(config_path):
             # 3. 保存模型权重
             torch.save(model.state_dict(), best_model_path)
             
-            # 4. 复制配置文件
-            shutil.copyfile(config_path, config_save_path)
+            # 4. 将当前运行的配置字典写入新的 toml 文件
+            with open(config_save_path, 'w') as f:
+                toml.dump(config, f)
             
             print(f"  -> 新的最佳模型已保存到: {final_save_dir}")
 
